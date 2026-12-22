@@ -123,6 +123,11 @@ function wallStart(L, hc, f) {
 function wallCanvas(p, r, e, s) { const f = wallFin(p, r, e.i); if (!f) return null; const hc = Math.min(+f.hc || 1e4, roomH(p, r)), c = cv(e.len * s, hc * s), g = c.getContext('2d'), o = wallStart(e.len, hc, f); g.scale(c.width / e.len, c.height / hc); paint(g, e.len, hc, f, s, o.ox, o.oy); return { c, hc, o, f }; }
 function floorCanvas(p, r, s) { const q = shape(p, r), c = cv(q.w * s, q.h * s), g = c.getContext('2d'); g.scale(c.width / q.w, c.height / q.h); g.fillStyle = '#e4dfda'; g.fillRect(0, 0, q.w, q.h); if (r.floor && prod(r.floor.tile)) { const o = floorStart(p, r); paint(g, q.w, q.h, r.floor, s, o.x - q.x, o.y - q.y); } return c; }
 
+// ---------- cartons ----------
+// Tiles are sold in whole cartons. Square metres per carton follow from the tile size and the number of
+// tiles in it, unless the supplier states another figure.
+function carton(pr, w, h) { const z = (pr.sizes || []).find(s => (s.w === w && s.h === h) || (s.w === h && s.h === w)) || {}, one = w * h / 1e4, given = +z.m2 || 0; let pcs = Math.round(+z.pcs || 0), m2 = given; if (!pcs) { m2 = m2 || +pr.box || 0; const n = m2 / one; if (m2 && n > .9 && Math.abs(n - Math.round(n)) < .06 * Math.max(1, n / 8)) pcs = Math.round(n); } if (pcs && !m2) m2 = Math.round(pcs * one * 1e4) / 1e4; return pcs || m2 ? { pcs, m2 } : null; }
+
 // ---------- quantities ----------
 const sizeTxt = f => ltr(`${+f.w}×${+f.h}`);
 function netWall(p, r, e, f) { const hc = Math.min(+f.hc || 1e4, roomH(p, r)); let a = e.len * hc; for (const o of opsFor(p, r, e)) a -= o.w * Math.max(0, Math.min(hc, o.y1) - o.y0); return Math.max(0, a) / 1e4; }
@@ -137,8 +142,10 @@ function quantities(p) {
       const own = r.panel.prod && prod(r.panel.prod), f = r.floor, pr = own || (f && prod(f.tile)); if (pr && L > 0) { const h = +r.panel.h || 7, key = 'p|' + (own ? own.id : f.tile + '|' + f.w + 'x' + f.h) + '|' + h; let q = P.get(key); if (!q) P.set(key, q = { key, pr, own: !!own, h, len: 0, w: own ? (own.sizes[0] || {}).w || 60 : Math.max(f.w, f.h), short: own ? 0 : Math.min(f.w, f.h), rooms: [], sug: 10 }); q.len += L; q.rooms.push(r.n); } }
     for (const it of r.items || []) { const pr = it.prod && prod(it.prod), name = pr ? pr.name : (it.name || KINDS[it.kind].n), key = (it.prod || it.kind + name); const q = I.get(key); if (q) { q.n += +it.q || 1; if (!q.rooms.includes(r.n)) q.rooms.push(r.n); } else I.set(key, { name, pr, kind: KINDS[it.kind].n, n: +it.q || 1, rooms: [r.n] }); } }
   const W = p.waste || {};
-  const tiles = [...T.values()].map(t => { const w = W[t.key], waste = w === undefined || w === null || w === '' ? t.sug : +w, gross = t.net * (1 + waste / 100), box = +t.pr.box || 0; return { ...t, waste, asked: w !== undefined && w !== null && w !== '', gross, n: Math.ceil(gross / (t.w * t.h / 1e4) - 1e-6), boxes: box ? Math.ceil(gross / box - 1e-6) : 0, where: t.pl.map(q => q.walls && q.walls.length === 1 ? q.place.replace('קירות', 'קיר') + ' ' + q.walls[0] : q.place + (q.walls ? ' ' + q.walls.join(', ') : '')).join(' · ') }; });
+  const tiles = [...T.values()].map(t => { const w = W[t.key], waste = w === undefined || w === null || w === '' ? t.sug : +w, gross = t.net * (1 + waste / 100); return { ...t, waste, asked: w !== undefined && w !== null && w !== '', gross, n: Math.ceil(gross / (t.w * t.h / 1e4) - 1e-6), where: t.pl.map(q => q.walls && q.walls.length === 1 ? q.place.replace('קירות', 'קיר') + ' ' + q.walls[0] : q.place + (q.walls ? ' ' + q.walls.join(', ') : '')).join(' · ') }; });
   const panels = [...P.values()].map(q => { const w = W[q.key], waste = w === undefined || w === null || w === '' ? q.sug : +w, gross = q.len * (1 + waste / 100), strips = q.own ? 1 : Math.max(1, Math.floor(q.short / q.h)); return { ...q, waste, gross, n: Math.ceil(Math.ceil(gross / q.w - 1e-6) / strips - 1e-6) }; });
+  // tiles that are cut for skirting come out of the same cartons
+  for (const t of tiles) { const q = panels.filter(q => !q.own && q.key.startsWith('p|' + t.key + '|')); t.forPanels = q.reduce((a, x) => a + x.n, 0); q.forEach(x => { x.of = t; }); t.all = t.n + t.forPanels; t.box = carton(t.pr, t.w, t.h); t.boxes = t.box ? Math.ceil((t.box.pcs ? t.all / t.box.pcs : (t.gross + t.forPanels * t.w * t.h / 1e4) / t.box.m2) - 1e-6) : 0; t.pcs = t.box && t.box.pcs ? t.boxes * t.box.pcs : 0; t.bill = t.box ? Math.round(t.boxes * t.box.m2 * 100) / 100 : 0; }
   return { tiles, panels, items: [...I.values()] }; }
 
 // ---------- drawing helpers ----------
@@ -198,5 +205,5 @@ function drawWall(g, p, r, e, X, Y, W, H, px = 2) {
   g.lineWidth = 1.6 / k; g.strokeRect(0, 0, e.len, RH); g.scale(1 / k, 1 / k);
   if (c) { const top = c.f.vs === 'top', sx = clamp(c.o.ox, 0, e.len) * k, fx = c.o.ox > e.len - 1 ? -1 : 1, sy = top ? (RH - c.hc) * k : RH * k; tri(g, sx + fx, sy + (top ? 1 : -1), 13, fx, top ? 1 : -1); }
   g.strokeStyle = INK; dimLine(g, -10, 0, -10, RH * k, mt(RH), 12); const yy = RH * k + 9; g.lineWidth = 1; g.beginPath(); g.moveTo(0, yy); g.lineTo(e.len * k, yy); for (const a of [0, e.len * k]) { g.moveTo(a - 4, yy + 4); g.lineTo(a + 4, yy - 4); } g.stroke(); txt(g, ltr(mt(e.len)), e.len * k / 2, yy + 14, { z: 12, a: 'center' }); g.restore(); return RH * k + 24; }
-return { cv, clamp, LET, RED, INK, ltr, m2, mt, KINDS, PATS, FONT, prod, imgs, faces, setProds(l) { prods = new Map(l.map(x => [x.id, x])); faceCache.clear(); avgC.clear(); }, gotImage() { avgC.clear(); }, prods: () => [...prods.values()], shape, roomH, opsFor, neighbours, floorStart, wallFin, wallStart, wallCanvas, floorCanvas, quantities, netWall, sizeTxt, txt, wrap, drawPlan, drawWall, extent, tri, path, avg, clean, paint, gap, groutOf };
+return { cv, clamp, LET, RED, INK, ltr, m2, mt, KINDS, PATS, FONT, prod, imgs, faces, setProds(l) { prods = new Map(l.map(x => [x.id, x])); faceCache.clear(); avgC.clear(); }, gotImage() { avgC.clear(); }, prods: () => [...prods.values()], shape, roomH, opsFor, neighbours, floorStart, wallFin, wallStart, wallCanvas, floorCanvas, quantities, netWall, sizeTxt, txt, wrap, drawPlan, drawWall, extent, tri, path, avg, carton, clean, paint, gap, groutOf };
 })();
