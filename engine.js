@@ -80,10 +80,9 @@ function shape(p, r) {
   const ed = pts.map((a, i) => { const b = pts[(i + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || .01, ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len; return { i, a, b, len, ux, uy, nx: -uy, ny: ux, let: LET[i] || String(i + 1) }; });
   ed.forEach((e, i) => { const q = ed[(i + n - 1) % n]; e.cvx = q.ux * e.uy - q.uy * e.ux > .01; });
   ed.forEach((e, i) => e.cvxEnd = ed[(i + 1) % n].cvx);
-  // label point: centre of the widest horizontal chord through the middle rows
-  let best = [x + w / 2, y + h / 2, 0];
-  for (const f of [.5, .4, .6, .3, .7, .2, .8]) { const Y = y + h * f, c = []; ed.forEach(e => { if ((e.a[1] <= Y) !== (e.b[1] <= Y)) c.push(e.a[0] + (Y - e.a[1]) / (e.b[1] - e.a[1]) * (e.b[0] - e.a[0])); }); c.sort((a, b) => a - b); for (let i = 0; i + 1 < c.length; i += 2) if (c[i + 1] - c[i] > best[2] * 1.15) best = [(c[i] + c[i + 1]) / 2, Y, c[i + 1] - c[i]]; }
-  return { pts, area: Math.abs(A) / 2e4, x, y, w, h, ed, rect: n === 4 && Math.abs(Math.abs(A) / 2 - w * h) < w * h * .02, c: [best[0], best[1]] }; }
+  // the number sits at the point farthest from all walls, worked out only when it is needed
+  const centre = () => { let best = [x + w / 2, y + h / 2, -1]; const D = (X, Y) => { let d = 1e9, inn = false; for (const e of ed) { const t = clamp((X - e.a[0]) * e.ux + (Y - e.a[1]) * e.uy, 0, e.len); d = Math.min(d, Math.hypot(X - e.a[0] - e.ux * t, Y - e.a[1] - e.uy * t)); if ((e.a[1] > Y) !== (e.b[1] > Y) && X < (e.b[0] - e.a[0]) * (Y - e.a[1]) / (e.b[1] - e.a[1]) + e.a[0]) inn = !inn; } return inn ? d : -1; }; const mid = D(best[0], best[1]); for (let i = 1; i < 24; i++) for (let j = 1; j < 24; j++) { const X = x + w * i / 24, Y = y + h * j / 24, d = D(X, Y) - Math.hypot(X - x - w / 2, Y - y - h / 2) * .12; if (d > best[2]) best = [X, Y, d]; } return mid > 0 && mid >= Math.min(w, h) * .42 ? [x + w / 2, y + h / 2] : [best[0], best[1]]; }; let cc = null;
+  return { pts, area: Math.abs(A) / 2e4, x, y, w, h, ed, rect: n === 4 && Math.abs(Math.abs(A) / 2 - w * h) < w * h * .02, get c() { return cc = cc || centre(); } }; }
 const roomH = (p, r) => +r.h || +p.wallH || 260;
 // All openings on a wall, including ones that were marked from the room on the other side.
 function opsFor(p, r, e) {
@@ -167,7 +166,7 @@ function itemFront(g, it, H) { const K = KINDS[it.kind], w = +it.w || K.w; if (!
 function extent(p) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const r of p.rooms) { const s = shape(p, r); a = Math.min(a, s.x); b = Math.min(b, s.y); c = Math.max(c, s.x + s.w); d = Math.max(d, s.y + s.h); } return p.rooms.length ? { x: a, y: b, w: c - a, h: d - b } : { x: 0, y: 0, w: 100, h: 100 }; }
 // Floor plan from above, fitted into the box x,y,W,H of the page.
 function drawPlan(g, p, X, Y, W, H, px = 2, only) {
-  const rooms = only ? [only] : p.rooms, ex = only ? shape(p, only) : extent(p), m = 34, T = 12, k = Math.min((W - m * 1.6) / (ex.w + T * 2), (H - m * 1.6) / (ex.h + T * 2)), ox = X + m * .8 + (W - m * .8 - ex.w * k) / 2 - ex.x * k, oy = Y + m * .8 + (H - m * .8 - ex.h * k) / 2 - ex.y * k;
+  const rooms = only ? [only] : p.rooms, ex = only ? shape(p, only) : extent(p), m = only ? 34 : 6, T = 12, k = Math.min((W - m * 1.6) / (ex.w + T * 2), (H - m * 1.6) / (ex.h + T * 2)), ox = X + m * .8 + (W - m * .8 - ex.w * k) / 2 - ex.x * k, oy = Y + m * .8 + (H - m * .8 - ex.h * k) / 2 - ex.y * k;
   g.save(); g.translate(ox, oy); g.scale(k, k); g.lineJoin = 'miter'; g.strokeStyle = INK; g.lineWidth = T * 2; const S = rooms.map(r => shape(p, r));
   S.forEach(s => { path(g, s.pts); g.stroke(); });
   rooms.forEach((r, i) => { const s = S[i]; g.save(); path(g, s.pts); g.clip(); g.drawImage(floorCanvas(p, r, Math.min(k * px, 4000 / Math.max(s.w, s.h))), s.x, s.y, s.w, s.h); g.restore(); });
@@ -181,8 +180,14 @@ function drawPlan(g, p, X, Y, W, H, px = 2, only) {
     if (r.floor && prod(r.floor.tile)) { const st = floorStart(p, r); if (st.mark) { const [a, b] = q(st.mark), fx = st.mark[0] > s.x + s.w - 1 ? -1 : 1, fy = st.mark[1] > s.y + s.h - 1 ? -1 : 1; tri(g, a + 2 * fx, b + 2 * fy, clamp(Math.min(s.w, s.h) * k * .12, 10, 24), fx, fy); } }
     const [cx, cy] = q(s.c), small = s.w * k < 74 || s.h * k < 70, R = small ? 11 : 15; g.fillStyle = INK; g.beginPath(); g.arc(cx, cy - (small ? 0 : 18), R, 0, 7); g.fill(); txt(g, r.n, cx, cy - (small ? 0 : 18) + R * .37, { z: R * 1.15, b: 700, c: '#fff', a: 'center' });
     if (!small) { const l1 = r.name || 'חדר', l2 = s.rect ? ltr(mt(s.w) + '×' + mt(s.h)) : m2(s.area); g.font = `700 13px ${FONT}`; const w = Math.min(s.w * k - 8, Math.max(g.measureText(l1).width, 66) + 14); g.fillStyle = '#fff'; g.fillRect(cx - w / 2, cy + 1, w, 33); txt(g, l1, cx, cy + 14, { z: 13, b: 700, a: 'center', max: w - 6 }); txt(g, l2, cx, cy + 29, { z: 12, a: 'center' }); } });
-  if (!only || true) { const x0 = ox + ex.x * k, y0 = oy + ex.y * k; dimLine(g, x0, y0 - T * k - 10, x0 + ex.w * k, y0 - T * k - 10, mt(ex.w)); dimLine(g, x0 - T * k - 10, y0, x0 - T * k - 10, y0 + ex.h * k, mt(ex.h)); }
+  if (only) { const x0 = ox + ex.x * k, y0 = oy + ex.y * k; dimLine(g, x0, y0 - T * k - 10, x0 + ex.w * k, y0 - T * k - 10, mt(ex.w)); dimLine(g, x0 - T * k - 10, y0, x0 - T * k - 10, y0 + ex.h * k, mt(ex.h)); }
   g.restore(); }
+// The app's own drawing of the flat: solid walls, doors, windows and one number in the middle of every room.
+// Scale and offset are in canvas pixels per centimetre.
+function clean(g, p, z, ox, oy, color, sel, top = 30) { const S = p.rooms.map(r => shape(p, r)), T = 15; g.save(); g.translate(ox, oy); g.scale(z, z); g.lineJoin = 'miter'; g.miterLimit = 3; g.strokeStyle = INK; g.lineWidth = T * 2; S.forEach(s => { path(g, s.pts); g.stroke(); }); p.rooms.forEach((r, i) => { path(g, S[i].pts); g.fillStyle = color(r); g.fill(); });
+  p.rooms.forEach((r, i) => { for (const e of S[i].ed) { const O = opsFor(p, r, e); if (!O.length) continue; g.save(); g.transform(e.ux, e.uy, e.nx, e.ny, e.a[0], e.a[1]); g.lineWidth = Math.max(1.6 / z, 1.5); for (const o of O) { if (o.o.type === 'win') { g.fillStyle = '#fff'; g.fillRect(o.x, -T, o.w, T); g.strokeRect(o.x, -T, o.w, T); g.beginPath(); g.moveTo(o.x, -T / 2); g.lineTo(o.x + o.w, -T / 2); g.stroke(); } else { g.fillStyle = '#fff'; g.fillRect(o.x, -T - .5, o.w, T + 1); if (o.o.type === 'door' && o.own) { g.beginPath(); g.moveTo(o.x, 0); g.lineTo(o.x, o.w); g.arc(o.x, 0, o.w, Math.PI / 2, 0, true); g.stroke(); } } } g.restore(); } });
+  if (sel) { const i = p.rooms.indexOf(sel); if (i >= 0) { path(g, S[i].pts); g.strokeStyle = RED; g.lineWidth = Math.max(4 / z, 4); g.stroke(); } } g.restore();
+  p.rooms.forEach((r, i) => { const s = S[i], R = clamp(Math.min(s.w, s.h) * z * .3, top * .3, top), x = ox + s.c[0] * z, y = oy + s.c[1] * z; g.fillStyle = r === sel ? RED : INK; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); txt(g, r.n, x, y + R * .38, { z: R * 1.18, b: 700, c: '#fff', a: 'center' }); }); }
 const avgC = new Map(); function avg(pr) { const key = pr.id + pr.img + !!imgs.get(pr.img); if (avgC.has(key)) return avgC.get(key); const c = cv(1, 1), z = (pr.sizes && pr.sizes[0]) || { w: 60, h: 60 }; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(faces(pr, z.w, z.h, 32 / Math.max(z.w, z.h))[0], 0, 0, 1, 1); let v = '#ccc'; try { v = 'rgb(' + [...g.getImageData(0, 0, 1, 1).data].slice(0, 3) + ')'; } catch (e) { } avgC.set(key, v); return v; }
 // One wall, seen from inside the room, fitted into the box.
 function drawWall(g, p, r, e, X, Y, W, H, px = 2) {
@@ -193,5 +198,5 @@ function drawWall(g, p, r, e, X, Y, W, H, px = 2) {
   g.lineWidth = 1.6 / k; g.strokeRect(0, 0, e.len, RH); g.scale(1 / k, 1 / k);
   if (c) { const top = c.f.vs === 'top', sx = clamp(c.o.ox, 0, e.len) * k, fx = c.o.ox > e.len - 1 ? -1 : 1, sy = top ? (RH - c.hc) * k : RH * k; tri(g, sx + fx, sy + (top ? 1 : -1), 13, fx, top ? 1 : -1); }
   g.strokeStyle = INK; dimLine(g, -10, 0, -10, RH * k, mt(RH), 12); const yy = RH * k + 9; g.lineWidth = 1; g.beginPath(); g.moveTo(0, yy); g.lineTo(e.len * k, yy); for (const a of [0, e.len * k]) { g.moveTo(a - 4, yy + 4); g.lineTo(a + 4, yy - 4); } g.stroke(); txt(g, ltr(mt(e.len)), e.len * k / 2, yy + 14, { z: 12, a: 'center' }); g.restore(); return RH * k + 24; }
-return { cv, clamp, LET, RED, INK, ltr, m2, mt, KINDS, PATS, FONT, prod, imgs, faces, setProds(l) { prods = new Map(l.map(x => [x.id, x])); faceCache.clear(); avgC.clear(); }, gotImage() { avgC.clear(); }, prods: () => [...prods.values()], shape, roomH, opsFor, neighbours, floorStart, wallFin, wallStart, wallCanvas, floorCanvas, quantities, netWall, sizeTxt, txt, wrap, drawPlan, drawWall, extent, tri, path, avg, paint, gap, groutOf };
+return { cv, clamp, LET, RED, INK, ltr, m2, mt, KINDS, PATS, FONT, prod, imgs, faces, setProds(l) { prods = new Map(l.map(x => [x.id, x])); faceCache.clear(); avgC.clear(); }, gotImage() { avgC.clear(); }, prods: () => [...prods.values()], shape, roomH, opsFor, neighbours, floorStart, wallFin, wallStart, wallCanvas, floorCanvas, quantities, netWall, sizeTxt, txt, wrap, drawPlan, drawWall, extent, tri, path, avg, clean, paint, gap, groutOf };
 })();
