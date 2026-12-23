@@ -30,7 +30,7 @@ function state() { const t = S.last ? new Date(S.last) : null; return [h('b', { 
 async function apply(p, seq, val, sn) { /* returns false when the document is in use now */
   if (inUse(p)) return false; const c0 = p.split('/')[0], mine = await GEO_LOCAL.raw.get(p), s = sn.get(p), base = s ? JSON.parse(s.j) : undefined; let v = val;
   if (mine && !s && val) v = c0 === 'clients' && mine.upd > val.upd ? mine : val; else if (mine && s && J(mine) !== s.j) { if (!val) v = same(mine, base) ? null : mine; else { v = merge(base, mine, val); if (!same(v, val) && !same(v, mine)) { if (c0 === 'clients') v = { ...v, rev: uid() }; v = { ...v, ...(c0 !== 'products' ? { upd: Date.now() } : {}) }; } } } else if (!mine && s && s.j !== 'null' && val && same(val, base)) v = null;
-  if (inUse(p)) return false; if (!same(v, mine)) { v ? await GEO_LOCAL.raw.put(p, v) : await GEO_LOCAL.raw.del(p); if (p === 'clients/' + A.cid) A.undo = []; if (p === 'meta/biz' && v) A.biz = v; touched.add(c0); }
+  if (inUse(p)) return false; if (!same(v, mine)) { v ? await GEO_LOCAL.raw.put(p, v) : await GEO_LOCAL.raw.del(p); if (p === 'clients/' + A.cid) { A.undo = []; A.redo = []; histPaint(); } if (p === 'meta/biz' && v) A.biz = v; touched.add(c0); }
   const n = { seq, j: val ? J(val) : 'null' }; sn.set(p, n); await tx('readwrite', o => o.put(n, p)); return true; }
 const touched = new Set(), tell = () => { for (const c of touched) GEO_LOCAL.raw.said(c, true); touched.clear(); };
 // Two devices that were offline may both have used the next free number.
