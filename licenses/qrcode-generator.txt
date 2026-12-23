@@ -1,0 +1,4 @@
+MIT License
+
+QR Code Generator for JavaScript, Copyright (c) 2009 Kazuhiko Arase
+http://www.opensource.org/licenses/mit-license.php

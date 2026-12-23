@@ -5,7 +5,7 @@ function h(t, a, ...k) { const e = document.createElement(t); for (const [n, v] 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
 let tt; function toast(s, ms = 3500) { const t = $('#toast'); t.textContent = s; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), ms); }
-const LIB = { Tesseract: 'lib/tesseract.min.js', OCR_DATA: 'lib/ocr-data.js', THREE: 'lib/three.min.js', pdfjsLib: 'lib/pdf.min.js', jspdf: 'lib/jspdf.umd.min.js' }, libs = {};
+const LIB = { jsQR: 'lib/jsqr.js', qrcode: 'lib/qrcode.js', Tesseract: 'lib/tesseract.min.js', OCR_DATA: 'lib/ocr-data.js', THREE: 'lib/three.min.js', pdfjsLib: 'lib/pdf.min.js', jspdf: 'lib/jspdf.umd.min.js' }, libs = {};
 function lib(n) { return libs[n] = libs[n] || new Promise((ok, no) => { if (window[n]) return ok(window[n]); const s = h('script', { src: LIB[n] }); s.onload = () => ok(window[n]); s.onerror = () => { delete libs[n]; no(new Error('חסר קובץ בתיקיית lib. הורד את האפליקציה מחדש.')); }; document.head.append(s); }); }
 
 const DB = { db: null, assets: null, sample: null, down: null, local: false, mem: new Map(), pend: new Map(), busy: new Set(),
