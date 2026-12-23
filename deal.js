@@ -47,7 +47,7 @@ function cartonRow(z, box, on) { const out = h('b', {}), m = numBox(z.m2, v => {
 function cartonForm(T) { const by = new Map(); for (const t of T) { const n = by.get(t.pr.id) || structuredClone(t.pr); by.set(t.pr.id, n); let z = n.sizes.find(s => s.w === t.w && s.h === t.h || s.w === t.h && s.h === t.w); if (!z) n.sizes.push(z = { w: t.w, h: t.h }); (n.ask = n.ask || []).push(z); } const w = dlg('כמה אריחים בקרטון?', [...by.values()].map(n => h('section', { cls: 'col', style: 'gap:8px' }, h('h3', {}, `${n.no}. ${n.name}`), n.ask.map(z => cartonRow(z, n.box)))), h('button', { cls: 'pri', style: 'justify-self:start', onclick: () => { for (const { ask, ...n } of by.values()) putProduct(n); w.done(); draw(); toast('נשמר במאגר, והטבלה חושבה מחדש.'); } }, 'שמור')); }
 
 // Costs, profit and whatever GEO pays itself show only in the inner view. It closes by itself on leaving the screen.
-function innerSwitch() { return h('button', { cls: A.inside ? 'pri' : '', 'aria-pressed': !!A.inside, onclick: () => { A.inside = !A.inside; draw(); } }, A.inside ? 'חזור לתצוגת לקוח' : 'תצוגה פנימית'); }
+function innerSwitch() { if (!ROLE.mgr()) return null; return h('button', { cls: A.inside ? 'pri' : '', 'aria-pressed': !!A.inside, onclick: () => { A.inside = !A.inside; draw(); } }, A.inside ? 'חזור לתצוגת לקוח' : 'תצוגה פנימית'); }
 const innerNote = () => A.inside ? h('div', { cls: 'warn' }, h('b', {}, 'תצוגה פנימית, לא להראות ללקוח.'), ' רואים כאן מחירי קנייה, רווח והוצאות על חשבון גאו.') : null;
 function dealStep(p) {
   const d = deal(p), s = sums(p), f = incl.on ? 1 + s.v / 100 : 1, M = v => nis(v * f), upd = fn => { mutate(() => fn(deal(p))); redraw(); };

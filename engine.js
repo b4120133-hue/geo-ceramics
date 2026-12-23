@@ -10,7 +10,8 @@ const m2 = v => v.toFixed(2) + ' מ״ר';
 const mt = v => (v / 100).toFixed(2);
 const KINDS = {
   toilet: { n: 'אסלה', w: 37, d: 54 }, sink: { n: 'ארון עם כיור', w: 80, d: 47 }, bath: { n: 'אמבטיה', w: 170, d: 75 },
-  shower: { n: 'מקלחת', w: 100, d: 90 }, tap: { n: 'ברז', w: 0, d: 0 }, other: { n: 'פריט', w: 0, d: 0 } };
+  shower: { n: 'מקלחת', w: 100, d: 90 }, tap: { n: 'ברז', w: 0, d: 0 }, other: { n: 'פריט', w: 0, d: 0 },
+  kitchen: { n: 'מטבח', w: 280, d: 60, f: 1 }, sofa: { n: 'ספה', w: 220, d: 95, f: 1 }, bed: { n: 'מיטה', w: 160, d: 200, f: 1 }, closet: { n: 'ארון', w: 180, d: 60, f: 1 }, table: { n: 'שולחן', w: 160, d: 90, f: 1 } };
 const PATS = { grid: 'ישר', half: 'חצי אריח', third: 'שליש אריח', diag: 'אלכסון', herring: 'פישבון' };
 
 // ---------- products and tile faces ----------
@@ -140,7 +141,7 @@ function quantities(p) {
     for (const e of s.ed) { const f = wallFin(p, r, e.i); if (f) add(f, netWall(p, r, e, f), `חדר ${r.n} קירות`, e.let); }
     if (r.panel && r.panel.on) { let L = 0; for (const e of s.ed) if (!wallFin(p, r, e.i)) { L += e.len; for (const o of opsFor(p, r, e)) if (o.o.type !== 'win') L -= o.w; }
       const own = r.panel.prod && prod(r.panel.prod), f = r.floor, pr = own || (f && prod(f.tile)); if (pr && L > 0) { const h = +r.panel.h || 7, key = 'p|' + (own ? own.id : f.tile + '|' + f.w + 'x' + f.h) + '|' + h; let q = P.get(key); if (!q) P.set(key, q = { key, pr, own: !!own, h, len: 0, w: own ? (own.sizes[0] || {}).w || 60 : Math.max(f.w, f.h), short: own ? 0 : Math.min(f.w, f.h), rooms: [], sug: 10 }); q.len += L; q.rooms.push(r.n); } }
-    for (const it of r.items || []) { const pr = it.prod && prod(it.prod), name = pr ? pr.name : (it.name || (it.cat && typeof ONE !== 'undefined' && ONE[it.cat]) || KINDS[it.kind].n), priced = !pr && ((it.buy !== '' && it.buy !== undefined) || (it.list !== '' && it.list !== undefined)), key = it.prod || [it.kind, name, priced ? it.buy + '/' + it.list : ''].join('|'); const q = I.get(key); if (q) { q.n += +it.q || 1; if (!q.rooms.includes(r.n)) q.rooms.push(r.n); } else I.set(key, { name, pr, id: priced ? it.id || '' : '', buy: it.buy, list: it.list, kind: KINDS[it.kind].n, n: +it.q || 1, rooms: [r.n] }); } }
+    for (const it of r.items || []) { if (KINDS[it.kind].f) continue; const pr = it.prod && prod(it.prod), name = pr ? pr.name : (it.name || (it.cat && typeof ONE !== 'undefined' && ONE[it.cat]) || KINDS[it.kind].n), priced = !pr && ((it.buy !== '' && it.buy !== undefined) || (it.list !== '' && it.list !== undefined)), key = it.prod || [it.kind, name, priced ? it.buy + '/' + it.list : ''].join('|'); const q = I.get(key); if (q) { q.n += +it.q || 1; if (!q.rooms.includes(r.n)) q.rooms.push(r.n); } else I.set(key, { name, pr, id: priced ? it.id || '' : '', buy: it.buy, list: it.list, kind: KINDS[it.kind].n, n: +it.q || 1, rooms: [r.n] }); } }
   const W = p.waste || {};
   const tiles = [...T.values()].map(t => { const w = W[t.key], waste = w === undefined || w === null || w === '' ? t.sug : +w, gross = t.net * (1 + waste / 100); return { ...t, waste, asked: w !== undefined && w !== null && w !== '', gross, n: Math.ceil(gross / (t.w * t.h / 1e4) - 1e-6), where: t.pl.map(q => q.walls && q.walls.length === 1 ? q.place.replace('קירות', 'קיר') + ' ' + q.walls[0] : q.place + (q.walls ? ' ' + q.walls.join(', ') : '')).join(' · ') }; });
   const panels = [...P.values()].map(q => { const w = W[q.key], waste = w === undefined || w === null || w === '' ? q.sug : +w, gross = q.len * (1 + waste / 100), strips = q.own ? 1 : Math.max(1, Math.floor(q.short / q.h)); return { ...q, waste, gross, n: Math.ceil(Math.ceil(gross / q.w - 1e-6) / strips - 1e-6) }; });
@@ -162,13 +163,20 @@ function itemTop(g, it) { const K = KINDS[it.kind], w = +it.w || K.w, d = +it.d 
   if (it.kind === 'toilet') { rrect(g, x, 0, w, 16, 2); g.fill(); g.stroke(); g.beginPath(); g.ellipse(x + w / 2, 16 + (d - 16) / 2, w / 2 - 1, (d - 16) / 2 + 2, 0, 0, 7); g.fill(); g.stroke(); }
   else if (it.kind === 'sink') { rrect(g, x, 0, w, d, 1); g.fill(); g.stroke(); g.beginPath(); g.ellipse(x + w / 2, d / 2 + 2, Math.min(24, w / 3), d / 3.2, 0, 0, 7); g.stroke(); }
   else if (it.kind === 'bath') { rrect(g, x, 0, w, d, 3); g.fill(); g.stroke(); rrect(g, x + 7, 7, w - 14, d - 14, 22); g.stroke(); }
-  else if (it.kind === 'shower') { g.setLineDash([6, 4]); g.strokeRect(x, 0, w, d); g.setLineDash([]); g.beginPath(); g.arc(x + w / 2, 26, 11, 0, 7); g.fill(); g.stroke(); } }
+  else if (it.kind === 'shower') { g.setLineDash([6, 4]); g.strokeRect(x, 0, w, d); g.setLineDash([]); g.beginPath(); g.arc(x + w / 2, 26, 11, 0, 7); g.fill(); g.stroke(); }
+  else if (it.kind === 'kitchen') { rrect(g, x, 0, w, d, 1); g.fill(); g.stroke(); rrect(g, x + w * .28 - 26, 10, 52, d - 22, 4); g.stroke(); for (const [a, b] of [[-15, 18], [15, 18], [-15, 43], [15, 43]]) { g.beginPath(); g.arc(x + w * .68 + a, b, 8, 0, 7); g.stroke(); } }
+  else if (it.kind === 'sofa') { rrect(g, x, 0, w, d, 8); g.fill(); g.stroke(); rrect(g, x + 18, 24, w - 36, d - 26, 5); g.stroke(); g.beginPath(); g.moveTo(x + w / 2, 24); g.lineTo(x + w / 2, d - 2); g.stroke(); }
+  else if (it.kind === 'bed') { rrect(g, x, 0, w, d, 4); g.fill(); g.stroke(); if (d >= w) { const n = w > 120 ? 2 : 1; for (let i = 0; i < n; i++) { rrect(g, x + 8 + i * w / n, 9, w / n - 16, 34, 7); g.stroke(); } g.beginPath(); g.moveTo(x, 62); g.lineTo(x + w, 62); g.stroke(); } else { rrect(g, x + 9, 8, 34, d - 16, 7); g.stroke(); g.beginPath(); g.moveTo(x + 62, 0); g.lineTo(x + 62, d); g.stroke(); } }
+  else if (it.kind === 'closet') { rrect(g, x, 0, w, d, 1); g.fill(); g.stroke(); g.beginPath(); g.moveTo(x, d / 2); g.lineTo(x + w, d / 2); g.stroke(); }
+  else if (it.kind === 'table') { const y = 45; g.beginPath(); for (const a of [.22, .5, .78]) for (const b of [y - 12, y + d - 8]) g.rect(x + w * a - 17, b, 34, 20); g.fill(); g.stroke(); rrect(g, x, y, w, d, 5); g.fill(); g.stroke(); } }
 // Front view of an item on its wall; y grows upward from the floor.
 function itemFront(g, it, H) { const K = KINDS[it.kind], w = +it.w || K.w; if (!w) return; const x = +it.off || 0, B = (a, y, c, h, f, r = 0) => { rrect(g, a, H - y - h, c, h, r); g.fillStyle = f; g.fill(); g.stroke(); }; g.strokeStyle = INK; g.lineWidth = 1.2;
   if (it.kind === 'toilet') { B(x, 12, w, 32, '#fff', 10); B(x + w / 2 - 12, 90, 24, 15, '#fff', 1); }
   else if (it.kind === 'sink') { B(x, 35, w, 48, '#b88d62'); B(x - 1, 83, w + 2, 5, '#fff'); B(x + w / 2 - 20, 88, 40, 12, '#fff', 4); const m = Math.min(76, w); B(x + (w - m) / 2, 116, m, Math.min(76, Math.max(20, H - 124)), '#e4ecee', m / 2); }
   else if (it.kind === 'bath') B(x, 0, w, 56, '#fff', 2);
-  else if (it.kind === 'shower') { B(x + w / 2 - 2, 100, 4, Math.min(103, H - 105), '#e4e0dc'); B(x + w / 2 - 22, Math.min(200, H - 8), 44, 5, '#e4e0dc'); B(x + w / 2 - 12, 98, 24, 5, '#e4e0dc'); } }
+  else if (it.kind === 'shower') { B(x + w / 2 - 2, 100, 4, Math.min(103, H - 105), '#e4e0dc'); B(x + w / 2 - 22, Math.min(200, H - 8), 44, 5, '#e4e0dc'); B(x + w / 2 - 12, 98, 24, 5, '#e4e0dc'); }
+  else if (it.kind === 'kitchen') { const n = Math.max(2, Math.round(w / 60)); for (let i = 0; i < n; i++) { B(x + i * w / n, 10, w / n, 76, '#efe9e3'); B(x + i * w / n, 146, w / n, 70, '#efe9e3'); } B(x, 86, w, 4, '#4a4546'); }
+  else if (it.kind === 'closet') { const n = Math.max(2, Math.round(w / 55)); for (let i = 0; i < n; i++) B(x + i * w / n, 4, w / n, 216, '#efe9e3'); } }
 
 function extent(p) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const r of p.rooms) { const s = shape(p, r); a = Math.min(a, s.x); b = Math.min(b, s.y); c = Math.max(c, s.x + s.w); d = Math.max(d, s.y + s.h); } return p.rooms.length ? { x: a, y: b, w: c - a, h: d - b } : { x: 0, y: 0, w: 100, h: 100 }; }
 // Floor plan from above, fitted into the box x,y,W,H of the page.
